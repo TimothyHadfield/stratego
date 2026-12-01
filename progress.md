@@ -1,6 +1,7 @@
 # Stratego Lab — progress
 
 ## START HERE
+2026-12-01: the online host picks Red or Blue ("You play" now shows online too; seat order in `createRoom`); the first-visit card no longer covers the lobby's Start. Checked with `tools/two-browsers.mjs --host-blue`. Barrage Hard vs Medium stays 73.7% (the old 53% note predates 10-27).
 Read this file, then `CLAUDE.md`, then `docs/rules-check.md`. Last updated: 2026-11-27 (fit pass: setup tray and army list sizes, `tests/fit-ui.mjs`); before that 2026-10-28 (wave 3: Rescue rule + One-time Bombs house rule, Computer speed, Videos in the Rules sheet; before that 2026-10-27 follow-up: Hard's Flag spot varies, online.js cache stamp; before that, improvement pass: Hard ≥70% vs Medium, Undo, saved armies, guided game + rules, My stats/Daily, installable app, big fight moments).
 
 ## Goal right now

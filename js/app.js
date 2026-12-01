@@ -443,7 +443,7 @@
       store.settings.name = name; save();
       await loadOnline();
       const ng = store.newGame;
-      const r = await onlineCall(net.room.createRoom({ name, seats: ['human', 'empty'], options: Object.assign({ variant: ng.variant, level: ng.level }, rulesFromSettings()) }));
+      const r = await onlineCall(net.room.createRoom({ name, seats: ng.color === 1 ? ['empty', 'human'] : ['human', 'empty'], options: Object.assign({ variant: ng.variant, level: ng.level }, rulesFromSettings()) }));
       if (r && r.ok) { store.inRoom = true; save(); }
     });
   }
@@ -762,8 +762,8 @@
           '<div class="muted small" style="font-size:12.5px">Your friend types the code on their phone. An empty seat is played by the computer.</div>') +
       '<div class="row"><span class="label grow">Game</span>' + q('barrage') + '</div>' +
       seg('variant', [['classic', 'Classic', '40 pieces'], ['barrage', 'Barrage', '8 pieces']], ng.variant) +
-      (ng.mode === 'computer' ? '<div class="label">You play</div>' + seg('color', [[0, 'Red', 'moves first'], [1, 'Blue', '']], ng.color) +
-        '<button class="btn primary" data-a="start">Start game</button>' : '') +
+      '<div class="label">You play</div>' + seg('color', [[0, 'Red', 'moves first'], [1, 'Blue', '']], ng.color) +
+      (ng.mode === 'computer' ? '<button class="btn primary" data-a="start">Start game</button>' : '') +
       '</div>' +
       (window.Profile ? '<div class="row extras"><button class="btn small grow pf-open" data-a="me">' + Profile.avatarSVG(Profile.avatar, 24) + 'My stats</button>' +
         '<button class="btn small grow" data-a="daily">Daily game</button>' + (window.COACH ? '<button class="btn small grow" data-a="rules">Rules</button>' : '') + '</div>' : '') +
@@ -791,6 +791,7 @@
 
   function renderLobby(v, s) {
     const host = s.isHost;
+    if (window.COACH) COACH.closeOffer(); // the first-visit card must not sit on the lobby's Start
     v.innerHTML = '<div class="setup"><div class="panel" style="align-items:center;text-align:center">' +
       '<div class="label">Room code</div><div class="code-big">' + esc(s.code || '…') + '</div>' +
       '<div class="muted" style="font-size:13px">Friends open this page, pick Online and type the code.</div></div>' +

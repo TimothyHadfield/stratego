@@ -61,6 +61,8 @@ const ply = p => p.evaluate(() => { const s = window.__strat.snap(); return s &&
 
 await A.goto(url); await B.goto(url);
 await A.click('[data-seg=mode] [data-val=online]');
+const HOST = args.includes('--host-blue') ? 1 : 0; // the host's colour (the "You play" picker)
+await A.evaluate(v => document.querySelector('[data-seg=color] [data-val="' + v + '"]').click(), HOST); // (the first-visit offer can cover it)
 await A.fill('#on-name', 'Alice'); await A.click('[data-a=create]');
 await A.waitForSelector('.code-big', { timeout: 25000 });
 await A.waitForFunction(() => /^[A-Z0-9]{5}$/.test(document.querySelector('.code-big').textContent.trim()), null, { timeout: 25000 });
@@ -77,6 +79,9 @@ for (const p of [A, B]) await p.waitForSelector('#acts-phone [data-a=ready]', { 
 await A.click('#acts-phone [data-a=ready]'); await B.click('#acts-phone [data-a=ready]');
 for (const p of [A, B]) await p.waitForFunction(() => { const s = window.__strat.snap(); return s && s.pub && s.pub.phase === 'play'; }, null, { timeout: 25000 });
 console.log('PASS both armies in, game on');
+const seatA = await A.evaluate(() => window.__strat.snap().mySeat);
+if (seatA !== HOST) fail('host asked for seat ' + HOST + ', got ' + seatA);
+console.log('PASS the host plays ' + (HOST ? 'Blue' : 'Red'));
 await checkSecret(B, 'Blue at start');
 await checkSecret(A, 'Red at start');
 if (shots) { await A.screenshot({ path: shots + '/online-red.png' }); await B.screenshot({ path: shots + '/online-blue.png' }); }
