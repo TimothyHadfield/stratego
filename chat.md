@@ -1,5 +1,12 @@
 # Stratego Lab — session log
 
+## 2026-12-01 — stronger Hard (builder under the games manager)
+- **Asked:** Tim: "could you also deploy a bunch of agents to work on making the computers a lot better at the board and card games? I eventually want to make them all basically perfect, but let's just start with very very good for now". Manager: also fix Barrage Hard vs Medium ordering; belief tracking from moves and reveals only.
+- **Decided:** Stratego can't be solved (~10^535 states); the strongest programs (DeepNash 2022, Ataraxos 2026) are trained networks + belief + search. Built that shape small: move-reading belief, deep alpha-beta per guessed army, attack gate; kept Easy/Medium, all names and UI. Classic leaves the Flag-shape guess off (measured worse there). An earlier stopped builder's deep search (150k positions) was kept but cut to 40k + 5 best moves for phone speed.
+- **Built:** `js/bots.js` (readMoves, prepKnown, deep search with kn/pid tracking, topN), `js/odds.js` (optional `like` evidence; default output unchanged), `tests/arena.js` + frozen `tests/baseline-ai.js`/`baseline-odds.js`, `tests/ai-strength.test.js`, `docs/ai-strength.md`, `js/strength-data.js` Hard rows, `?v=` bumps.
+- **Verified:** arena fairness old-vs-old 49.5% ±9.8 (Classic 100), 51.8% (Barrage 300); new vs old Hard Classic 61.5% ±7.2 (170), Barrage 72.5% ±6.2 (200); Hard–Medium 81.7% (60) / 83.0% (200); Hard–Easy Classic 100% (40). ai-strength 3 (2 fail on the old bots; fair-play passes on both: the old one didn't peek), engine 12, odds 5, online 5, setup-variety 3, variants 8, sfx 7, profile-str 4, variants-ui 5. Real page WebKit 393 px: 12 of my moves by board taps vs Hard, 12 computer replies, 0 console errors, no overflow; laptop 1440 screenshot.
+- **Open:** Classic gain below the 65% guide; next step a learned leaf evaluation (docs/ai-strength.md §5). Real iPhone speed not timed.
+
 ## 2026-11-27 — fit pass (builder)
 - **Asked:** Tim: "spacing, sizing, and making sure the user can actually see the full screen and everything ... go through every game". Stratego brief: setup tray + crowded late game, ranks 12px+, board as big as allowed.
 - **Built:** index.html CSS only: sideways Setup tray 1.4fr vs analysis 1fr; 320 px setup pieces fill their squares; setup tool buttons one row on phones; phone "their army left" pieces 6 px wider than their column (max 30); removed-piece counts 12 px; pwa data-version 13.

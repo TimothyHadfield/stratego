@@ -1,6 +1,7 @@
 # Stratego Lab — progress
 
 ## START HERE
+2026-12-01 (later): **stronger Hard** (Tim: "make the computers a lot better ... eventually basically perfect"). Hard now reads the enemy's moves (step up to a known piece = likelier stronger), searches 4-5 moves deep in each guessed army (alpha-beta by node count, 5 best moves only, skips attacks a player couldn't judge), and in Barrage guesses walled-in Flags. Measured vs the frozen old Hard: **Classic 61.5% ±7.2 (170 games), Barrage 72.5% ±6.2 (200)**; Hard–Medium Classic 81.7% (60), Barrage 83.0% (200, was 73.7 — the Barrage ordering is now clear). Arena: `node tests/arena.js <games> classic|barrage new:hard base:hard` (frozen old computer = `tests/baseline-ai.js` + `tests/baseline-odds.js`, never edit; `LOG=file` keeps per-game lines, `node tests/arena.js sum <logs>` adds them up). Method, sources, what didn't help, next step: `docs/ai-strength.md`. Test: `node tests/ai-strength.test.js` (fair play, move reading, repeatable).
 2026-12-01: the online host picks Red or Blue ("You play" now shows online too; seat order in `createRoom`); the first-visit card no longer covers the lobby's Start. Checked with `tools/two-browsers.mjs --host-blue`. Barrage Hard vs Medium stays 73.7% (the old 53% note predates 10-27).
 Read this file, then `CLAUDE.md`, then `docs/rules-check.md`. Last updated: 2026-11-27 (fit pass: setup tray and army list sizes, `tests/fit-ui.mjs`); before that 2026-10-28 (wave 3: Rescue rule + One-time Bombs house rule, Computer speed, Videos in the Rules sheet; before that 2026-10-27 follow-up: Hard's Flag spot varies, online.js cache stamp; before that, improvement pass: Hard ≥70% vs Medium, Undo, saved armies, guided game + rules, My stats/Daily, installable app, big fight moments).
 
@@ -13,7 +14,7 @@ Tim's words (2026-10-20): "add risk, clue, battleship, connect four, stratego, c
 | Engine (Jumbo 2022 / ISF rules, Barrage, Aggressor, Silent Defense, Scout-strike switch, two-squares 3/5, chase rule) | Done, 12 tests, 260 real games replay legal |
 | Odds (`js/odds.js`) | Done, 4 tests vs brute force, plus 1 test that computer Barrage setups never leave the Flag open to a Scout |
 | QA pass (2026-10-20) | All 6 items + 4 small ones fixed: unique game id (`gid`), resumable "Check my moves", Barrage Flag lane, damaged saves, Study facts scroll, draw when both stuck at the start, Test-it progress, Ready/Resign double tap, Barrage heat map hidden, Study slider ~9x faster |
-| Computers Easy / Medium / Hard | Done, measured (see `js/strength-data.js`) |
+| Computers Easy / Medium / Hard | Done, measured (see `js/strength-data.js`). Hard rebuilt 2026-12-01: beats the old Hard 61.5% Classic / 72.5% Barrage (`docs/ai-strength.md`) |
 | Play tab (vs computer, online room) | Done |
 | Setup tab (swap, real setup, heat map, checks, Flag guess, Test it) | Done |
 | Study tab (replay, material chart, Check my moves, real-game facts) | Done |
@@ -84,6 +85,7 @@ What moved Hard (300-game Classic runs, ±5.5): Flag walled by Bombs on the back
 - Global rules apply: $0, no permission prompts, background-only testing, design-taste (no page scroll on main screens, phone bottom tabs, short labels, "?" explains why, choices in Settings).
 
 ## Traps
+- 2026-12-01 versions: odds v=7, bots v=11, strength-data v=10, app v=13, worker.js?v=11 (imports odds v=7, bots v=11), pwa data-version 15. A Classic arena game costs ~15 s CPU (new Hard): 60 games ≈ 15 min on one thread; arena runs were killed twice mid-run on this busy laptop, so always pass `LOG=`.
 - **Kits re-copied 2026-10-28 (wave 3 sweep):** game-coach 1.2.0 and game-pwa 1.4.0; coach ?v=11, app ?v=11, pwa ?v=11 data-version 12 (supersedes the version list below for those files). Copies stay byte-identical to `../_coach` / `../_pwa`.
 - Gravon writes row 10 as `:`; `tools/gravon.js` handles it. Player 1 = Red; square = 99 − Gravon index.
 - Gravon enforced a two-squares limit of 5 and no chase rule; replays use those settings.
@@ -140,7 +142,7 @@ Opponent sounds play at 0.85 volume. Fast = 0.55× delays; Animations off = soun
 - Default rules = Jumbo 2022 / ISF: Red first, Scout may move and strike, two-squares limit 3, chase rule on.
 - Revealed ranks stay visible in the app (tournament players must remember) — app choice.
 - Odds model default "Real players" (archive heat map + small floor); Barrage always flat.
-- Hard = 6 sampled worlds × 2-ply look-ahead blended with 1-ply, plus the race for both Flags, a Flag guard, Hard-only setups (Classic: Flag walled by Bombs on the back row, half the time with a decoy wall; Barrage: Flag behind the Bomb, in a back corner 60%) and, in Barrage, keeping unmoved pieces as decoys. Easy and Medium are unchanged.
+- 2026-12-01: Hard = move-reading odds + 6 sampled worlds × alpha-beta (40,000 positions per move, 5 best moves, attack gate; `Bots.T` knobs `nodes topN gate flagNb bel*`), blended with 1-ply as before. Classic leaves the Flag-shape guess off (measured worse there); Barrage has it on. The arena turns `maxMs` off so runs repeat; the page keeps `maxMs 700` as a slow-phone guard. Earlier: Hard = 6 sampled worlds × 2-ply look-ahead blended with 1-ply, plus the race for both Flags, a Flag guard, Hard-only setups (Classic: Flag walled by Bombs on the back row, half the time with a decoy wall; Barrage: Flag behind the Bomb, in a back corner 60%) and, in Barrage, keeping unmoved pieces as decoys. Easy and Medium are unchanged.
 - Study keeps only the last finished game.
 - 2026-11-25 Catan-lessons audit, no code change: the ending already stays on the board (fight popup "Miner hit Flag", both armies revealed, compact result panel beside/under the board), no page scroll at 393×659 / 1280×720 (setup, play, over), computer replies ~0.8–1.9 s at Normal, colour is the player's pick. Left as is: online the host (seat 0) is always Red and moves first (changing it means a seat↔colour mapping in online-game.js, not small); no "your army left" panel (your own ranks are on the board).
 
@@ -148,7 +150,8 @@ Opponent sounds play at 0.85 volume. Fast = 0.55× delays; Animations off = soun
 - Real iPhone feel (speed of taps, safe areas) — only WebKit headless at 393 px.
 - Duel / Quick Battle, Ultimate Lightning — skipped (other board sizes; sources disagree). Rescue built 2026-10-28.
 - ISF 11.2 exception has no real-game test data.
-- Hard's 6-world look-ahead speed on an old phone.
+- Hard's 6-world look-ahead speed on an old phone. 2026-12-01 deeper Hard: one decision 40-330 ms on this (saturated) laptop, 40-183 ms in headless WebKit; a real iPhone not timed (it runs on the main thread after the usual pause; `maxMs 700` caps deepening).
+- 2026-12-01 Hard measured only against the old Hard and Medium/Easy computers, not against people; move reading assumes no bluffing (soft nudges, capped). Classic gain 61.5% ±7.2 is below the 65% guide. Barrage Hard–Easy (95.5%) in `strength-data.js` is from the old Hard (not shown on the page). Hard–Easy Classic 100% on only 40 games.
 - The Study board is ~263 px wide on a phone (was 240); the move list shows 2 rows. A full-width board would leave no list.
 - Design-pass choices Tim didn't make: Resign is now a quiet ghost button; the laptop side panel shows a dashed "Tap a piece" slot when nothing is tapped; laptop new-game form is centred vertically.
 - Fight popup motion and the turn glow checked only in WebKit headless screenshots, not on a real iPhone.
