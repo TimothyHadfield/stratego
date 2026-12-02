@@ -42,12 +42,15 @@
     return { enemy, left, unknown };
   }
 
-  function priorWeights(unknown, enemy, prior) {
+  function priorWeights(unknown, enemy, prior, like) {
     // w[i][r]: how typical rank r is on piece i's starting square
+    // like (optional, id -> 12 numbers): extra evidence about a piece, e.g. from how it moved
     return unknown.map(u => {
       const w = new Float64Array(12);
       const k = E.ownK(u.id, enemy);
       for (let r = 0; r < 12; r++) w[r] = prior === 'real' && D ? D.heat[r][k] + 0.002 : 1;
+      const l = like && like[u.id];
+      if (l) for (let r = 0; r < 12; r++) w[r] *= l[r];
       return w;
     });
   }
@@ -126,11 +129,11 @@
     const f = facts(pub, seat);
     const res = { byId: {}, left: f.left, unknown: f.unknown, exact: false, ok: true };
     if (!f.unknown.length) return res;
-    if (prior === 'flat' && !o.forceSample) {
+    if (prior === 'flat' && !o.forceSample && !o.like) {
       const ex = exactFlat(f.unknown, f.left);
       if (ex) { f.unknown.forEach((u, i) => { res.byId[u.id] = ex[i]; }); res.exact = true; return res; }
     }
-    const weights = priorWeights(f.unknown, f.enemy, prior);
+    const weights = priorWeights(f.unknown, f.enemy, prior, o.like);
     const rng = mulberry(o.seed == null ? (pub.ply || 0) * 7919 + 17 : o.seed);
     const s = sampler(f.unknown, f.left, weights, rng);
     if (!s) { res.ok = false; return res; } // facts contradict each other (should not happen)
@@ -153,7 +156,7 @@
   function guesses(pub, seat, k, o) {
     o = o || {};
     const f = facts(pub, seat);
-    const weights = priorWeights(f.unknown, f.enemy, o.prior === 'flat' ? 'flat' : 'real');
+    const weights = priorWeights(f.unknown, f.enemy, o.prior === 'flat' ? 'flat' : 'real', o.like);
     const rng = o.rng || mulberry(o.seed || 1);
     const s = sampler(f.unknown, f.left, weights, rng);
     if (!s) return [];
