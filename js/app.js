@@ -200,6 +200,33 @@
     return { scoutStrike: s.scoutStrike, twoSq: s.twoSq, chase: s.chase, aggressor: s.aggressor, silent: s.silent, rescue: s.rescue, bombOnce: s.bombOnce };
   }
 
+  // ------------------------------------------------------------------ the game log (shared kit js/profile.js)
+  const PF = () => (window.StrProfile && window.Profile) || null;
+  /** The log follows the table: opens the record when the first move can be made, or carries it on after a reload (repeats are ignored). */
+  function logSync() {
+    const P = PF(); if (!P) return;
+    let room = null; try { room = localStorage.getItem('online.stratego'); } catch (e) { /* blocked */ }
+    if (!store.inRoom && !room) P.settle(false, 'online');
+    const s = snapNow();
+    if (s && s.mode === 'online') {
+      if (s.pub && s.pub.phase === 'play' && s.mySeat >= 0) {
+        const cpu = (s.seats[1 - s.mySeat] || {}).kind === 'computer';
+        P.begin({ slot: 'online', key: s.pub.gid || s.code, mode: 'online', players: 2, seat: s.mySeat + 1, variant: StrProfile.variant(s.pub.opts), opp: cpu ? [(s.options && s.options.level) || 'medium'] : null });
+      }
+      return;
+    }
+    if (!local || local.tutorial || local.g.phase === 'setup') { P.settle(false); return; }
+    if (local.g.phase === 'play') P.begin({ key: local.g.gid, mode: 'computer', level: local.level, players: 2, seat: local.me + 1, variant: StrProfile.variant(local.g.opts), opp: [local.level], daily: !!local.daily, challenge: local.fresh ? undefined : false });
+  }
+  const slotNow = () => (net.room && net.snap && snapNow() === net.snap ? 'online' : 'g');
+  const isChal = () => !!PF() && PF().isChallenge(slotNow());
+  /** Are you sure? A challenge game says what quitting costs. */
+  function askQuit(text, ok, yes, no) {
+    const P = PF(), slot = slotNow(), o = P && P.openGame(slot);
+    if (o && o.c) P.confirmQuit(slot, { ok }).then(y => { if (y) yes(); else if (no) no(); });
+    else confirmBox(text, ok, yes, no);
+  }
+
   function snapNow() {
     if (net.room && net.snap && net.snap.status !== 'none' && net.snap.status !== 'closed' && net.snap.status !== 'left') return net.snap;
     if (!local) return null;
@@ -223,7 +250,7 @@
     // the computer sends its army straight away
     const rng = Math.random;
     E.apply(g, 1 - me, { type: 'setup', layout: E.layoutFromOwn(x.enemy || Bots.chooseSetup(variant, level, rng), 1 - me) });
-    local = { g, me, level, helped: false, daily: x.daily || null, tutorial: !!x.tutorial };
+    local = { g, me, level, helped: false, daily: x.daily || null, tutorial: !!x.tutorial, fresh: true };
     undoStack.length = 0;
     ui.sel = -1; ui.focus = -1; ui.hint = null; ui.lastHistLen = 0;
     resetBoard();
@@ -231,13 +258,13 @@
     render();
   }
   function persistLocal() {
-    store.local = local ? { state: local.g, me: local.me, level: local.level, helped: !!local.helped, daily: local.daily || null, tutorial: !!local.tutorial } : null;
+    store.local = local ? { state: local.g, me: local.me, level: local.level, helped: !!local.helped, daily: local.daily || null, tutorial: !!local.tutorial, fresh: !!local.fresh } : null;
     save();
   }
   // Undo (vs the computer only, never in the Daily): the game as it was before each of your moves (this visit only)
   const undoStack = [];
   let tour = null; // the guided first game (js/tutorial.js + shared js/coach.js)
-  const canUndo = () => !!(local && local.g.phase === 'play' && !local.daily && undoStack.length);
+  const canUndo = () => !!(local && local.g.phase === 'play' && !local.daily && !isChal() && undoStack.length);
   function undo() {
     if (!canUndo()) return;
     clearTimeout(botTimer);
@@ -265,7 +292,7 @@
       E.toAct(g); E.publicView(g); E.privateView(g, me);
       if (g.phase === 'play') E.legalMoves(g, g.turn);
       if (!g.gid) g.gid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-      local = { g, me, level: store.local.level, helped: !!store.local.helped, daily: typeof store.local.daily === 'string' ? store.local.daily : null, tutorial: !!store.local.tutorial };
+      local = { g, me, level: store.local.level, helped: !!store.local.helped, daily: typeof store.local.daily === 'string' ? store.local.daily : null, tutorial: !!store.local.tutorial, fresh: !!store.local.fresh };
       ui.lastHistLen = g.hist.length;
     } catch (e) { local = null; store.local = null; save(); }
   }
@@ -346,7 +373,11 @@
     if (mode === 'computer' && !meta.tutorial && window.Profile && window.StrProfile) {
       const r = StrProfile.result(pub, me, level, { helped: meta.helped, daily: !!meta.daily });
       if (meta.daily) r.date = meta.daily;
+      r.log = Object.assign(StrProfile.details(pub, me), result.why === 'resign' && result.winner !== me ? { abort: true } : {});
       try { Profile.recordResult(r); } catch (e) { /* stats never break the game */ }
+    }
+    if (mode === 'online' && PF() && PF().openGame('online')) {
+      try { PF().recordResult({ mode: 'online', won: result.winner === me, draw: result.winner === -1, log: Object.assign(StrProfile.details(pub, me), { slot: 'online' }, result.why === 'resign' && result.winner !== me ? { abort: true } : {}) }); } catch (e) { /* stats never break the game */ }
     }
     if (meta.tutorial && tour) tour.stop();
   }
@@ -359,10 +390,10 @@
     if (local.tutorial || (local.g.phase !== 'play' && !local.daily)) { clear(); then(); return; } // a guided game never counts
     clearTimeout(botTimer); // the computer waits while the box is open
     const today = window.Profile && local.daily === Profile.daily.date();
-    confirmBox(local.daily ? 'Leave ' + (today ? 'today\'s' : 'this') + ' Daily game? It counts as a loss.' : 'Resign your game in progress? It counts as a loss.', local.g.phase === 'play' ? 'Resign' : 'Leave', () => {
+    askQuit(local.daily ? 'Leave ' + (today ? 'today\'s' : 'this') + ' Daily game? It counts as a loss.' : 'Resign your game in progress? It counts as a loss.', local.g.phase === 'play' ? 'Resign' : 'Leave', () => {
       syncFromStorage(); // another tab may have moved the game on or ended it meanwhile
       if (local && local.g.phase === 'play') { E.apply(local.g, local.me, { type: 'resign' }); finishGame(local.g.result, E.publicView(local.g), local.me, 'computer', local.level); }
-      else if (local && local.daily && local.g.phase !== 'over' && window.Profile) { try { Profile.recordResult({ mode: local.helped ? 'help' : 'computer', level: local.helped ? null : local.level, won: false, daily: true, date: local.daily }); } catch (e) { /* ignore */ } }
+      else if (local && local.daily && local.g.phase !== 'over' && window.Profile) { try { Profile.recordResult({ mode: local.helped ? 'help' : 'computer', level: local.helped ? null : local.level, won: false, daily: true, date: local.daily, log: Object.assign(StrProfile.details(E.publicView(local.g), local.me), { abort: true }) }); } catch (e) { /* ignore */ } }
       clear();
       then();
     }, () => scheduleComputer());
@@ -414,6 +445,7 @@
         if (snap.status === 'closed' || snap.status === 'left') {
           // the room went away under us (host closed it, or we were taken out): say so instead of silently dropping to the menu
           if (!net.leaving && store.inRoom && was && was.status !== 'closed' && was.status !== 'left') toast(snap.status === 'closed' ? 'The room was closed.' : 'You are no longer in the room.');
+          if (snap.status === 'closed' && PF()) PF().cancel('online'); // the host ended it: not your loss
           store.inRoom = false; save(); resetBoard();
         }
         if (!snap.pub || snap.pub.ply !== net.sentPly) net.sentAt = 0; // our move arrived (or the game changed)
@@ -757,13 +789,13 @@
         ? '<div class="row"><span class="label grow">Computer</span>' + q('level') + '</div>' +
           seg('level', LEVELS.map(l => [l, LEVEL_NAME[l], levelSub(l)]), ng.level)
         : '<div class="row"><input class="txt" id="on-name" maxlength="20" placeholder="Your name" value="' + esc(store.settings.name) + '"></div>' +
-          '<div class="row"><button class="btn primary grow" data-a="create">Create room</button></div>' +
+          (PF() ? PF().challengeHTML() : '') + '<div class="row"><button class="btn primary grow" data-a="create">Create room</button></div>' +
           '<div class="row"><input class="txt code" id="on-code" maxlength="5" placeholder="CODE" autocapitalize="characters" autocomplete="off"><button class="btn" data-a="join">Join</button></div>' +
           '<div class="muted small" style="font-size:12.5px">Your friend types the code on their phone. An empty seat is played by the computer.</div>') +
       '<div class="row"><span class="label grow">Game</span>' + q('barrage') + '</div>' +
       seg('variant', [['classic', 'Classic', '40 pieces'], ['barrage', 'Barrage', '8 pieces']], ng.variant) +
       '<div class="label">You play</div>' + seg('color', [[0, 'Red', 'moves first'], [1, 'Blue', '']], ng.color) +
-      (ng.mode === 'computer' ? '<button class="btn primary" data-a="start">Start game</button>' : '') +
+      (ng.mode === 'computer' ? (PF() ? PF().challengeHTML() : '') + '<button class="btn primary" data-a="start">Start game</button>' : '') +
       '</div>' +
       (window.Profile ? '<div class="row extras"><button class="btn small grow pf-open" data-a="me">' + Profile.avatarSVG(Profile.avatar, 24) + 'My stats</button>' +
         '<button class="btn small grow" data-a="daily">Daily game</button>' + (window.COACH ? '<button class="btn small grow" data-a="rules">Rules</button>' : '') + '</div>' : '') +
@@ -848,7 +880,7 @@
       v.onclick = onGameButtons;
     }
     const bw = ensureBoard($('#g-board'), me < 0 ? 0 : me);
-    const odds = oddsFor(pub, me);
+    const chal = pub.phase !== 'setup' && isChal(), odds = chal ? null : oddsFor(pub, me);
     // status line
     const myTurn = snap.myTurn;
     let status, sub = '';
@@ -869,7 +901,7 @@
     // an upright phone: the odds/hint buttons sit in the button row under the board, so the status
     // line stays one short line and the board gets that height
     const portrait = window.innerWidth < 900 && !LANDSCAPE.matches;
-    const icons = pub.phase === 'play' ? '<button class="icon-btn" data-a="odds" aria-pressed="' + store.settings.showOdds + '" title="Odds on pieces"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></button>' +
+    const icons = chal || (pub.phase === 'setup' && PF() && PF().challengeOn() && (snap.mode === 'online' || (local && local.fresh && !local.tutorial))) ? PF().markHTML(slotNow()) || '<span class="pf-mark">Challenge</span>' : pub.phase === 'play' ? '<button class="icon-btn" data-a="odds" aria-pressed="' + store.settings.showOdds + '" title="Odds on pieces"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></button>' +
         '<button class="icon-btn" data-a="hint" title="Hint"' + (myTurn && !pub.pend ? '' : ' disabled') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg></button>' : '';
     setHTML($('#g-status'), '<div class="turnchip' + (pub.phase === 'play' && myTurn ? ' mine' : '') + '"><span class="dot' + (waiting ? ' pulse' : '') + '" style="background:' + (pub.phase === 'play' ? (pub.turn ? 'var(--blue)' : 'var(--red)') : color) + '"></span><span class="st">' + status + '</span><span class="sub">' + esc(sub) + '</span></div>' +
       (snap.mode === 'online' && snap.code ? '<span class="muted" style="font-size:12px">' + esc(snap.code) + '</span>' : '') +
@@ -909,7 +941,7 @@
       else if (ui.rsR >= 0) dests = new Set(rs.squares);
       const lastH = pub.hist[pub.hist.length - 1];
       const truth = pub.phase === 'over' && pub.layouts ? truthFromLayouts(pub.layouts) : null;
-      drawPieces(bw, pub, snap.mine, me, { odds, showOdds: store.settings.showOdds, sel: ui.hint ? ui.hint.from : ui.sel, dests, badges, focus: ui.focus,
+      drawPieces(bw, pub, snap.mine, me, { odds, showOdds: !chal && store.settings.showOdds, sel: ui.hint ? ui.hint.from : ui.sel, dests, badges, focus: ui.focus,
         last: lastH ? [lastH.f, lastH.t] : null, clickable: pub.phase === 'play', reveal: pub.phase === 'over', truth });
       // fight popup for a new fight
       const total = (pub.histFrom || 0) + pub.hist.length;
@@ -1039,7 +1071,7 @@
     }
     if (ui.sel >= 0) {
       const myR = (snap.mine.own.find(x => x[0] === pub.cells[ui.sel][1]) || [])[1];
-      return '<div class="infohead"><b>' + esc(rankName(myR)) + '</b><span class="muted">' + E.sqName(ui.sel, me) + '</span></div><div class="muted" style="font-size:13px">Tap a dot to move. A % on an enemy piece is your chance to win that fight (ties count half). Tap an enemy piece for its full odds.</div>';
+      return '<div class="infohead"><b>' + esc(rankName(myR)) + '</b><span class="muted">' + E.sqName(ui.sel, me) + '</span></div><div class="muted" style="font-size:13px">Tap a dot to move.' + (isChal() ? '' : ' A % on an enemy piece is your chance to win that fight (ties count half). Tap an enemy piece for its full odds.') + '</div>';
     }
     // on a laptop the army has its own panel just below, so this one only says what a tap does
     if (window.innerWidth >= 900) return '<div class="infohead muted ph">Tap a piece</div>';
@@ -1073,7 +1105,7 @@
     if (rescueFor(snap)) return '<button class="btn primary" data-a="rskip">No rescue</button>';
     return '<button class="btn ghost" data-a="resign"' + (snap.myTurn ? '' : ' disabled') + '>Resign</button>' +
       (snap.mode === 'online' ? '<button class="btn" data-a="leave">Leave</button>'
-        : local && !local.daily ? '<button class="btn" data-a="undo"' + (canUndo() ? '' : ' disabled') + '>Undo</button>' : '');
+        : local && !local.daily && !isChal() ? '<button class="btn" data-a="undo"' + (canUndo() ? '' : ' disabled') + '>Undo</button>' : '');
   }
 
   function logHtml(pub, me) {
@@ -1101,7 +1133,7 @@
     switch (a.dataset.a) {
       case 'odds': store.settings.showOdds = !store.settings.showOdds; save(); render(); break;
       case 'hint': {
-        if (!snap || !snap.myTurn) return;
+        if (!snap || !snap.myTurn || isChal()) return;
         const m = Bots.hint(snap.pub, snap.mine, snap.mySeat, Math.random);
         if (m && snap.mode === 'local' && local && !local.helped) { local.helped = true; persistLocal(); }
         if (m) {
@@ -1112,7 +1144,7 @@
         }
         break;
       }
-      case 'resign': confirmBox('Resign this game?', 'Resign', () => act({ type: 'resign' })); break;
+      case 'resign': askQuit('Resign this game?', 'Resign', () => act({ type: 'resign' })); break;
       case 'rsr': ui.rsR = ui.rsR === +a.dataset.r ? -1 : +a.dataset.r; sfx('click'); render(); break;
       case 'rskip': ui.rsR = -1; act({ type: 'rescue', skip: true }); break;
       case 'undo': undo(); break;
@@ -1125,7 +1157,7 @@
       case 'study': setTab('study'); break;
       case 'newgame': local = null; store.local = null; save(); resetBoard(); render(); break;
       case 'quit': if (local && local.daily) { leaveLocal(() => render()); break; } confirmBox('Quit this game?', 'Quit', () => { local = null; store.local = null; save(); resetBoard(); render(); }); break;
-      case 'leave': confirmBox('Leave the room? A computer takes your seat.', 'Leave', leaveRoom); break;
+      case 'leave': askQuit('Leave the room? A computer takes your seat.', 'Leave', leaveRoom); break;
     }
     // slow work above (odds at the start of a game) must not let a double tap's second half through
     ui.tapAt = Date.now();
@@ -1615,6 +1647,7 @@
   }
   function render() {
     closePop();
+    logSync();
     if (window.COACH) { if (tab !== 'play') COACH.closeOffer(); if (tour) setTimeout(() => COACH.update(), 0); }
     try { renderTab(); }
     catch (err) {
@@ -1636,7 +1669,7 @@
     try {
       Profile.init({
         game: 'stratego', levels: StrProfile.LEVELS, achievements: StrProfile.achievements(),
-        modes: { help: { name: 'Computer, with help' }, online: { hide: true } },
+        modes: { help: { name: 'Computer, with help' }, online: { name: 'Online' } }, log: StrProfile.LOG,
         daily: { title: 'Daily game', onPlay: () => startDaily() },
         onChange: what => { if ((what === 'me' || what === 'import') && (tab === 'settings' || !snapNow())) render(); },
       });

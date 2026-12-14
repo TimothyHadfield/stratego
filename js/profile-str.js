@@ -54,6 +54,18 @@
     return { mode, level: mode === 'computer' && RANK[level] != null ? level : null, won: w === me, draw: w === -1, daily: !!opts.daily, extra: extra(pub, me) };
   }
 
+  /** Names for the Stats tab (the game log, kit 2.0). */
+  const LOG = { roundsName: 'Your moves', note: 'No undo, hints or odds. Quitting is a loss.',
+    x: { taken: { name: 'Pieces taken' }, lost: { name: 'Pieces lost' }, att: { name: 'Attacks won', pct: true }, hitby: { name: 'Their attacks beaten', pct: true }, bombs: { name: 'Bombs cleared', dp: 1 }, mar: { name: 'Marshal survived', pct: true } } };
+  const variant = o => (o.variant === 'barrage' ? 'Barrage' : 'Classic') + (o.rescue || o.bombOnce || o.aggressor || o.silent ? ', extra rules' : '');
+  /** One game's numbers (pub = the public view, me = my side). */
+  function details(pub, me) {
+    const f = extra(pub, me), fights = (pub.hist || []).filter(h => h.b), mine = fights.filter(h => h.s === me), theirs = fights.filter(h => h.s !== me), gone = o => (pub.dead || []).filter(d => d[0] === o).length;
+    return { rounds: f.myMoves, players: 2, seat: me + 1, variant: variant(pub.opts),
+      x: { taken: gone(1 - me), lost: gone(me), att: mine.length ? mine.filter(h => h.b.out === 'att').length / mine.length : null, hitby: theirs.length ? theirs.filter(h => h.b.out === 'def').length / theirs.length : null,
+        bombs: f.defused, mar: f.variant === 'classic' ? (f.marshalLost ? 0 : 1) : null } };
+  }
+
   /** Today's Daily game: Classic with the rulebook's rules, you (Red) against Hard. The computer's army
       comes from the day's seed, so everyone faces the same army that day. */
   function dailyGame(rng, Bots) {
@@ -61,5 +73,5 @@
       enemy: Bots.chooseSetup('classic', 'hard', rng) };
   }
 
-  return { LEVELS, achievements, extra, result, dailyGame };
+  return { LEVELS, achievements, extra, result, LOG, variant, details, dailyGame };
 });
