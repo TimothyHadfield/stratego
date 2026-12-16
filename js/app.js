@@ -435,7 +435,7 @@
   let onlineP = null;
   /** Load the online module once (two quick taps must not make two connections). */
   function loadOnline() {
-    if (!onlineP) onlineP = import(new URL('js/online.js?v=a3d0418b', location.href).href).then(mod => {
+    if (!onlineP) onlineP = import(new URL('js/online.js?v=9e5f984d', location.href).href).then(mod => {
       net.mod = mod;
       net.room = mod.createOnline({ game: StrOnlineGame.game, gameId: 'stratego', botDelayMs: Math.round(700 * (BOT_SPEED[store.settings.botSpeed] || 1)) });
       net.room.on('change', snap => {
@@ -456,6 +456,11 @@
     }).catch(err => { onlineP = null; throw err; });
     return onlineP;
   }
+  // "Find players" beside Create room; it stays there across re-renders by itself. Only the module loads here
+  // (no connection until the list opens or a room is made).
+  import(new URL('js/online.js?v=9e5f984d', location.href).href).then(mod => mod.findPlayers({
+    online: () => loadOnline().then(() => net.room), code: '#on-code', join: '[data-a="join"]', create: '[data-a="create"]',
+  })).catch(() => {});
   function onlineCall(p, okMsg) {
     return p.then(r => { if (!r || !r.ok) toast((r && r.message) || 'Something went wrong.'); else if (okMsg) toast(okMsg); return r; });
   }
@@ -482,7 +487,7 @@
   function joinRoom() {
     const name = cut20(($('#on-name') && $('#on-name').value.trim()) || store.settings.name || 'Player');
     const code = ($('#on-code') && $('#on-code').value.trim().toUpperCase()) || '';
-    if (code.length < 5) { toast('Type the 5-letter room code.'); return; }
+    if (!/^([0-9]{2}|[A-Z0-9]{4,8})$/.test(code)) { toast('Type the room code.'); return; }
     return roomJob(async () => {
       store.settings.name = name; save();
       await loadOnline();
