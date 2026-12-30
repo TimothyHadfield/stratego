@@ -3,6 +3,7 @@
 ## 2026-12-30 — records and a rating against friends (builder, friend ratings slice 5)
 - **Asked:** Tim: "proceede with your recommended picks of improvements" (play friends online, with ratings, records against each other and invites). Plan: `_profile/docs/friends-elo-plan.md`, phase 4.
 - **Built:** kit 2.4.0 + online.js c3c49b24. An online game between two signed-in friends shows "You 1–0 Sam · Rating 1220 (+20)" in the end panel; while it is on: "Rated" mark, no Hint or odds, no computer takes an away seat, Leave asks first and is a loss. Rated = Classic without extra rules; other rule sets (Barrage too) count head-to-head only. No Invite button here (Connect Four and Checkers only).
+- **Also:** game-pwa 1.5.0 copied (no more false "new version" that could reload mid-game); the phone's Back closes My stats (profile kit 2.3).
 - **Verified:** engine, online, profile, edge, variants, visibility, odds, sfx, setup suites pass; two real browsers against the emulators with `_online/test/match.browsers.mjs stratego` (old build shows nothing).
 
 ## 2026-12-01 — stronger Hard (builder under the games manager)
