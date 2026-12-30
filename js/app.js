@@ -841,7 +841,7 @@
     HELP.level = strengthHelp();
     const levelSub = l => (rec[l][0] + rec[l][1] ? rec[l][0] + '–' + rec[l][1] : '');
     v.innerHTML = '<div class="setup">' +
-      '<div class="hero"><img src="icon.svg" alt=""><div><h1>Stratego Lab</h1><p>Hidden armies, live odds, real-player data.</p></div></div>' +
+      '<div class="hero"><a class="hub" href="../" aria-label="All games"><img src="icon.svg" alt=""></a><div><h1>Stratego Lab</h1><p>Hidden armies, live odds, real-player data.</p></div></div>' +
       '<div class="panel">' + seg('mode', [['computer', 'Vs computer'], ['online', 'Online']], ng.mode) +
       (ng.mode === 'computer'
         ? '<div class="row"><span class="label grow">Computer</span>' + q('level') + '</div>' +
@@ -961,7 +961,7 @@
     const portrait = window.innerWidth < 900 && !LANDSCAPE.matches;
     const icons = chal || (pub.phase === 'setup' && PF() && PF().challengeOn() && (snap.mode === 'online' || (local && local.fresh && !local.tutorial))) ? PF().markHTML(slotNow()) || (chal ? '' : '<span class="pf-mark">Challenge</span>') : pub.phase === 'play' ? '<button class="icon-btn" data-a="odds" aria-pressed="' + store.settings.showOdds + '" title="Odds on pieces"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></button>' +
         '<button class="icon-btn" data-a="hint" title="Hint"' + (myTurn && !pub.pend ? '' : ' disabled') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg></button>' : '';
-    setHTML($('#g-status'), '<div class="turnchip' + (pub.phase === 'play' && myTurn ? ' mine' : '') + '"><span class="dot' + (waiting ? ' pulse' : '') + '" style="background:' + (pub.phase === 'play' ? (pub.turn ? 'var(--blue)' : 'var(--red)') : color) + '"></span><span class="st">' + status + '</span><span class="sub">' + esc(sub) + '</span></div>' +
+    setHTML($('#g-status'), '<a class="hub" href="../" aria-label="All games"><img src="icon.svg" alt=""></a><div class="turnchip' + (pub.phase === 'play' && myTurn ? ' mine' : '') + '"><span class="dot' + (waiting ? ' pulse' : '') + '" style="background:' + (pub.phase === 'play' ? (pub.turn ? 'var(--blue)' : 'var(--red)') : color) + '"></span><span class="st">' + status + '</span><span class="sub">' + esc(sub) + '</span></div>' +
       (snap.mode === 'online' && snap.code ? '<span class="muted" style="font-size:12px">' + esc(snap.code) + '</span>' : '') +
       (portrait ? '' : icons));
 

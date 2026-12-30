@@ -434,7 +434,8 @@
     #game { display: grid; grid-template-columns: auto 44px 44px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px 8px; }
     .gstatus { display: contents; }
     .boardcol { grid-column: 1; grid-row: 1 / 4; align-items: flex-start; margin-right: 4px; }
-    .turnchip { grid-column: 2 / 5; grid-row: 1; flex-wrap: wrap; row-gap: 0; min-height: 40px; align-content: center; }
+    .gstatus > .hub { grid-column: 2; grid-row: 1; align-self: center; }
+    .turnchip { grid-column: 2 / 5; margin-left: 36px; grid-row: 1; flex-wrap: wrap; row-gap: 0; min-height: 40px; align-content: center; }
     .turnchip .sub { flex-basis: 100%; padding-left: 18px; }
     .gstatus > .muted { grid-column: 4; grid-row: 1; justify-self: end; align-self: start; padding-top: 4px; }
     .gstatus:has(> .muted) .turnchip { padding-right: 54px; }
@@ -487,6 +488,12 @@
   }
   /* setup tab grid: the same printed meadow */
   .sugrid { background: #4f7f3c; border-color: #b9994f; }
+/* the game's icon at the top left: opens the menu of all games (on a laptop the menu on the edge has it) */
+.hub { position: relative; flex: none; display: block; width: 26px; height: 26px; }
+:not(.hero) > .hub img { display: block; width: 26px; height: 26px; border-radius: 6px; }
+.hub::after { content: ""; position: absolute; inset: -8px -10px -8px -8px; }
+.hero .hub { width: auto; height: auto; } .hero .hub img, .hero .hub svg { display: block; }
+@media (min-width: 900px) { :not(.hero) > .hub { display: none; } }
 </style>
 </head>
 <body>
@@ -519,7 +526,7 @@
 <script src="js/profile-str.js?v=9"></script>
 <script src="js/coach.js?v=11"></script>
 <script src="js/tutorial.js?v=10"></script>
-<script src="js/pwa.js?v=13" data-version="22"></script>
-<script src="js/app.js?v=19"></script>
+<script src="js/pwa.js?v=14" data-version="23"></script>
+<script src="js/app.js?v=20"></script>
 </body>
 </html>
