@@ -479,6 +479,12 @@
   .gacts .pf-mark { align-self: center; flex: none; }
   /* short phones (iPhone SE): the hint line under the new-game form gives way so nothing runs under the tab bar */
   @media (max-height: 600px) and (orientation: portrait) { .ngnote { display: none; } }
+  /* the Online form is taller: the same with Safari's bars showing (659 px); on the smallest phones it scrolls */
+  @media (max-width: 899px) and (max-height: 720px) and (orientation: portrait) {
+    .setup:has(#on-code) .ngnote { display: none; }
+    .setup:has(#on-code), .setup:has(#on-code) .panel { gap: 8px; }
+    .setup:has(#on-code) { overflow-y: auto; }
+  }
   /* setup tab grid: the same printed meadow */
   .sugrid { background: #4f7f3c; border-color: #b9994f; }
 </style>

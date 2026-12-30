@@ -120,13 +120,17 @@
     const back = document.createElement('div');
     back.className = 'confirm-back';
     back.innerHTML = '<div class="panel"><div>' + esc(text) + '</div><div class="row"><button class="btn grow" data-a="no">Cancel</button><button class="btn warm grow" data-a="yes">' + esc(yes) + '</button></div></div>';
+    const no = () => { back.remove(); if (onNo) onNo(); };
+    back.done = backStep(no); // setTab drops the box itself and calls this
     back.addEventListener('click', e => {
       const a = e.target.closest('[data-a]');
-      if (e.target === back || (a && a.dataset.a === 'no')) { back.remove(); if (onNo) onNo(); }
-      else if (a && a.dataset.a === 'yes') { back.remove(); onYes(); }
+      if (e.target === back || (a && a.dataset.a === 'no')) { back.done(); no(); }
+      else if (a && a.dataset.a === 'yes') { back.done(); back.remove(); onYes(); }
     });
     document.body.appendChild(back);
   }
+  /** The phone's Back closes what just opened instead of leaving the site (shared kit). Returns done(): call it on any other close. */
+  const backStep = close => (window.Profile && Profile.backStep ? Profile.backStep(close) : () => {});
   const q = key => '<button class="q" data-help="' + key + '" aria-label="Why?">?</button>';
   const pctColor = p => { // red -> amber -> green
     const h = Math.round(Math.max(0, Math.min(1, p)) * 120);
@@ -173,7 +177,7 @@
   function setTab(t, noPush) {
     if (t === tab) return;
     // a question box belongs to the screen it was asked on (Back must not leave "Resign?" over another tab)
-    if (document.querySelector('.confirm-back')) { document.querySelectorAll('.confirm-back').forEach(b => b.remove()); scheduleComputer(); } // a closed Resign box lets the computer play on
+    if (document.querySelector('.confirm-back')) { document.querySelectorAll('.confirm-back').forEach(b => { b.remove(); b.done(); }); scheduleComputer(); } // a closed Resign box lets the computer play on
     if (!noPush) { tabHistory.push(tab); try { history.pushState({ tab: t }, '', '#' + t); } catch (e) { /* ignore */ } }
     tab = t;
     document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
@@ -262,7 +266,7 @@
     store.local = local ? { state: local.g, me: local.me, level: local.level, helped: !!local.helped, daily: local.daily || null, tutorial: !!local.tutorial, fresh: !!local.fresh } : null;
     save();
   }
-  // Undo (vs the computer only, never in the Daily): the game as it was before each of your moves (this visit only)
+  // Undo (vs the computer only, never in the Daily): the game as it was before each of your moves (the last 30)
   const undoStack = [];
   let tour = null; // the guided first game (js/tutorial.js + shared js/coach.js)
   const canUndo = () => !!(local && local.g.phase === 'play' && !local.daily && !isChal() && undoStack.length);
@@ -280,6 +284,24 @@
     toast('Took back your last move');
     scheduleComputer();
   }
+  /** After a reload: the saved game holds both armies and every move, so replaying it gives the take-backs again
+      (nothing extra is saved). If the replay doesn't end on the saved board there is simply no Undo. */
+  function rebuildUndo() {
+    const g = local.g, me = local.me, mine = g.hist.filter(h => h.s === me).length;
+    if (g.phase !== 'play' || local.daily || !mine) return;
+    try {
+      const r = E.newGame(g.opts, g.names), out = [];
+      r.gid = g.gid;
+      E.apply(r, 0, { type: 'setup', layout: g.layouts[0] });
+      E.apply(r, 1, { type: 'setup', layout: g.layouts[1] });
+      let k = 0;
+      for (const h of g.hist) {
+        if (h.s === me && ++k > mine - 30) out.push(JSON.stringify(r));
+        E.replayStep(r, h);
+      }
+      if (JSON.stringify(r.board) === JSON.stringify(g.board)) undoStack.push(...out);
+    } catch (e) { /* no Undo for this game */ }
+  }
   /** Bring back the saved game; a save that doesn't hold a whole game is dropped (and only that). */
   function resumeLocal() {
     undoStack.length = 0;
@@ -295,6 +317,7 @@
       if (!g.gid) g.gid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       local = { g, me, level: store.local.level, helped: !!store.local.helped, daily: typeof store.local.daily === 'string' ? store.local.daily : null, tutorial: !!store.local.tutorial, fresh: !!store.local.fresh };
       ui.lastHistLen = g.hist.length;
+      rebuildUndo();
     } catch (e) { local = null; store.local = null; save(); }
   }
 
@@ -415,7 +438,7 @@
       toast('Daily game: you (Red) against Hard, the same army for everyone today');
     });
   }
-  function openRules() { if (window.COACH && window.StrTutorial) { closePop(); COACH.rules(StrTutorial.rules()); } }
+  function openRules() { if (window.COACH && window.StrTutorial) { closePop(); COACH.rules(Object.assign({}, StrTutorial.rules(), { onClose: backStep(() => COACH.closeRules()) })); } }
   function startTutorial() {
     if (!window.COACH || !tour || !window.StrTutorial) return;
     if (net.room && net.snap && store.inRoom) { toast('Leave the online room first'); return; }
@@ -436,7 +459,7 @@
   let onlineP = null;
   /** Load the online module once (two quick taps must not make two connections). */
   function loadOnline() {
-    if (!onlineP) onlineP = import(new URL('js/online.js?v=c3c49b24', location.href).href).then(mod => {
+    if (!onlineP) onlineP = import(new URL('js/online.js?v=a77165e1', location.href).href).then(mod => {
       net.mod = mod;
       net.room = mod.createOnline({ game: StrOnlineGame.game, gameId: 'stratego', botDelayMs: Math.round(700 * (BOT_SPEED[store.settings.botSpeed] || 1)) });
       net.room.on('change', snap => {
@@ -464,7 +487,7 @@
   }
   // "Find players" beside Create room; it stays there across re-renders by itself. Only the module loads here
   // (no connection until the list opens or a room is made).
-  import(new URL('js/online.js?v=c3c49b24', location.href).href).then(mod => mod.findPlayers({
+  import(new URL('js/online.js?v=a77165e1', location.href).href).then(mod => mod.findPlayers({
     online: () => loadOnline().then(() => net.room), code: '#on-code', join: '[data-a="join"]', create: '[data-a="create"]',
   })).catch(() => {});
   /** An online game between two people: signed-in friends keep a head-to-head record and a rating (Profile.match,
