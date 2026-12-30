@@ -219,7 +219,8 @@
     if (local.g.phase === 'play') P.begin({ key: local.g.gid, mode: 'computer', level: local.level, players: 2, seat: local.me + 1, variant: StrProfile.variant(local.g.opts), opp: [local.level], daily: !!local.daily, challenge: local.fresh ? undefined : false });
   }
   const slotNow = () => (net.room && net.snap && snapNow() === net.snap ? 'online' : 'g');
-  const isChal = () => !!PF() && PF().isChallenge(slotNow());
+  /** No odds, no Hint: a challenge game, or an online game against a friend that counts. */
+  const isChal = () => !!PF() && (PF().isChallenge(slotNow()) || (slotNow() === 'online' && PF().match.locked()));
   /** Are you sure? A challenge game says what quitting costs. */
   function askQuit(text, ok, yes, no) {
     const P = PF(), slot = slotNow(), o = P && P.openGame(slot);
@@ -435,16 +436,21 @@
   let onlineP = null;
   /** Load the online module once (two quick taps must not make two connections). */
   function loadOnline() {
-    if (!onlineP) onlineP = import(new URL('js/online.js?v=9e5f984d', location.href).href).then(mod => {
+    if (!onlineP) onlineP = import(new URL('js/online.js?v=c3c49b24', location.href).href).then(mod => {
       net.mod = mod;
       net.room = mod.createOnline({ game: StrOnlineGame.game, gameId: 'stratego', botDelayMs: Math.round(700 * (BOT_SPEED[store.settings.botSpeed] || 1)) });
       net.room.on('change', snap => {
         const was = net.snap;
         net.snap = snap;
+        friendMatch(snap);
         if (snap.status === 'finished' && snap.pub && snap.pub.result) finishGame(snap.pub.result, snap.pub, snap.mySeat, 'online', null);
         if (snap.status === 'closed' || snap.status === 'left') {
           // the room went away under us (host closed it, or we were taken out): say so instead of silently dropping to the menu
-          if (!net.leaving && store.inRoom && was && was.status !== 'closed' && was.status !== 'left') toast(snap.status === 'closed' ? 'The room was closed.' : 'You are no longer in the room.');
+          if (!net.leaving && store.inRoom && was && was.status !== 'closed' && was.status !== 'left') {
+            const line = snap.status === 'closed' ? matchLine() : '';
+            if (line) net.told = PF().match.state().id;
+            toast(snap.status === 'closed' ? 'The room was closed.' + (line ? ' ' + line : '') : 'You are no longer in the room.');
+          }
           if (snap.status === 'closed' && PF()) PF().cancel('online'); // the host ended it: not your loss
           store.inRoom = false; save(); resetBoard();
         }
@@ -458,9 +464,32 @@
   }
   // "Find players" beside Create room; it stays there across re-renders by itself. Only the module loads here
   // (no connection until the list opens or a room is made).
-  import(new URL('js/online.js?v=9e5f984d', location.href).href).then(mod => mod.findPlayers({
+  import(new URL('js/online.js?v=c3c49b24', location.href).href).then(mod => mod.findPlayers({
     online: () => loadOnline().then(() => net.room), code: '#on-code', join: '[data-a="join"]', create: '[data-a="create"]',
   })).catch(() => {});
+  /** An online game between two people: signed-in friends keep a head-to-head record and a rating (Profile.match,
+   *  shared kit). Both pages say how it ended, also one that comes back to a finished game; it counts when they agree.
+   *  It starts with the first move, not while the armies are placed. Only plain Classic moves the rating. */
+  function friendMatch(snap) {
+    const P = PF(), pub = snap.pub;
+    if (!P || !snap.matchId || snap.mySeat < 0 || !pub || pub.phase === 'setup' || (snap.status !== 'playing' && snap.status !== 'finished')) return;
+    if (snap.seats.every(s => s.kind === 'human')) {
+      const them = snap.seats[1 - snap.mySeat], res = pub.result, v = StrProfile.variant(pub.opts);
+      net.friend = them.name;
+      P.match.open({ id: snap.matchId, seat: snap.mySeat, v, std: v === 'Classic', early: !res && (pub.histFrom || 0) + pub.hist.length < 5, away: !them.online });
+      if (res) P.match.finish(snap.matchId, res.winner === -1 ? 'd' : res.winner === snap.mySeat ? 'w' : 'l');
+    }
+    net.room.noTakeover(P.match.live()); // no computer finishes a game that counts
+  }
+  const matchLine = () => (PF() ? PF().match.line(net.friend || '') : '');
+  /** The match began, was decided or turned out not to be one. */
+  function matchChanged() {
+    const m = PF().match.state(), pub = net.snap && net.snap.pub;
+    if (net.room) net.room.noTakeover(PF().match.live());
+    // the friend left in the middle: say so once (a finished game shows it under the board)
+    if (m && m.res && !(pub && pub.result) && net.told !== m.id) { net.told = m.id; toast(matchLine()); }
+    if (tab === 'play' && snapNow() === net.snap) render();
+  }
   function onlineCall(p, okMsg) {
     return p.then(r => { if (!r || !r.ok) toast((r && r.message) || 'Something went wrong.'); else if (okMsg) toast(okMsg); return r; });
   }
@@ -497,6 +526,7 @@
   }
   async function leaveRoom() {
     net.leaving = true;
+    if (PF()) PF().match.close();
     try { if (net.room) await net.room.leave(); } finally { net.leaving = false; }
     store.inRoom = false; save();
     net.snap = null;
@@ -906,7 +936,7 @@
     // an upright phone: the odds/hint buttons sit in the button row under the board, so the status
     // line stays one short line and the board gets that height
     const portrait = window.innerWidth < 900 && !LANDSCAPE.matches;
-    const icons = chal || (pub.phase === 'setup' && PF() && PF().challengeOn() && (snap.mode === 'online' || (local && local.fresh && !local.tutorial))) ? PF().markHTML(slotNow()) || '<span class="pf-mark">Challenge</span>' : pub.phase === 'play' ? '<button class="icon-btn" data-a="odds" aria-pressed="' + store.settings.showOdds + '" title="Odds on pieces"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></button>' +
+    const icons = chal || (pub.phase === 'setup' && PF() && PF().challengeOn() && (snap.mode === 'online' || (local && local.fresh && !local.tutorial))) ? PF().markHTML(slotNow()) || (chal ? '' : '<span class="pf-mark">Challenge</span>') : pub.phase === 'play' ? '<button class="icon-btn" data-a="odds" aria-pressed="' + store.settings.showOdds + '" title="Odds on pieces"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></button>' +
         '<button class="icon-btn" data-a="hint" title="Hint"' + (myTurn && !pub.pend ? '' : ' disabled') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg></button>' : '';
     setHTML($('#g-status'), '<div class="turnchip' + (pub.phase === 'play' && myTurn ? ' mine' : '') + '"><span class="dot' + (waiting ? ' pulse' : '') + '" style="background:' + (pub.phase === 'play' ? (pub.turn ? 'var(--blue)' : 'var(--red)') : color) + '"></span><span class="st">' + status + '</span><span class="sub">' + esc(sub) + '</span></div>' +
       (snap.mode === 'online' && snap.code ? '<span class="muted" style="font-size:12px">' + esc(snap.code) + '</span>' : '') +
@@ -1046,7 +1076,7 @@
       return '<div class="infohead"><b>Your army</b></div><div class="muted" style="font-size:13px">' + (pub.ready[1 - me] ? 'Their army is in. ' : '') + 'Arrange yours in the Setup tab (swap pieces, see the analysis), then press Ready.</div>';
     }
     if (pub.phase === 'over') {
-      return '<div class="infohead"><b>' + esc(resultText(pub.result, me)) + '</b></div><div class="muted" style="font-size:13px">Both armies are shown. Study replays the game with the odds you had at each fight.</div>';
+      return '<div class="infohead"><b>' + esc(resultText(pub.result, me)) + '</b></div>' + (snap.mode === 'online' ? '<div id="pmatch" style="font-size:13px">' + esc(matchLine()) + '</div>' : '') + '<div class="muted" style="font-size:13px">Both armies are shown. Study replays the game with the odds you had at each fight.</div>';
     }
     const rs = rescueFor(snap);
     if (rs) {
@@ -1162,7 +1192,7 @@
       case 'study': setTab('study'); break;
       case 'newgame': local = null; store.local = null; save(); resetBoard(); render(); break;
       case 'quit': if (local && local.daily) { leaveLocal(() => render()); break; } confirmBox('Quit this game?', 'Quit', () => { local = null; store.local = null; save(); resetBoard(); render(); }); break;
-      case 'leave': askQuit('Leave the room? A computer takes your seat.', 'Leave', leaveRoom); break;
+      case 'leave': if (PF() && PF().match.leaving()) { PF().confirmQuit('online').then(y => { if (y) leaveRoom(); }); break; } askQuit('Leave the room? A computer takes your seat.', 'Leave', leaveRoom); break;
     }
     // slow work above (odds at the start of a game) must not let a double tap's second half through
     ui.tapAt = Date.now();
@@ -1676,7 +1706,7 @@
         game: 'stratego', levels: StrProfile.LEVELS, achievements: StrProfile.achievements(),
         modes: { help: { name: 'Computer, with help' }, online: { name: 'Online' } }, log: StrProfile.LOG,
         daily: { title: 'Daily game', onPlay: () => startDaily() },
-        onChange: what => { if ((what === 'me' || what === 'import') && (tab === 'settings' || !snapNow())) render(); },
+        onChange: what => { if (what === 'match') { matchChanged(); return; } if ((what === 'me' || what === 'import') && (tab === 'settings' || !snapNow())) render(); },
       });
     } catch (e) { window.Profile = undefined; }
   }
