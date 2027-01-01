@@ -1,5 +1,7 @@
 # Stratego Lab — session log
 
+## 2027-01-01 — shared kits e980ca45 / 2.5.2 / 1.0.4 (builder rollout-A): copied in, three small changes around joining, leaving and reloading a room; see progress.md.
+
 ## 2026-12-30 — records and a rating against friends (builder, friend ratings slice 5)
 - **Asked:** Tim: "proceede with your recommended picks of improvements" (play friends online, with ratings, records against each other and invites). Plan: `_profile/docs/friends-elo-plan.md`, phase 4.
 - **Built:** kit 2.4.0 + online.js c3c49b24. An online game between two signed-in friends shows "You 1–0 Sam · Rating 1220 (+20)" in the end panel; while it is on: "Rated" mark, no Hint or odds, no computer takes an away seat, Leave asks first and is a loss. Rated = Classic without extra rules; other rule sets (Barrage too) count head-to-head only. No Invite button here (Connect Four and Checkers only).

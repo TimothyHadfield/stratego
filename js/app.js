@@ -78,6 +78,8 @@
     return st;
   }
   let store = load();
+  const kitRoom = () => { try { return !!localStorage.getItem('online.stratego'); } catch (e) { return false; } };
+  if (kitRoom()) store.inRoom = true;   // a reload without internet dropped our own mark, but the kit kept the room: try it again
   let saveOk = true; // false while saving fails (private mode, full storage): then no other tab can be trusted either
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(store)); saveOk = true; } catch (e) { saveOk = false; /* private mode: fine */ }
@@ -188,6 +190,7 @@
   window.addEventListener('popstate', ev => {
     // Back closes the rules sheet first
     if (window.COACH && COACH.rulesOpen()) { COACH.closeRules(); try { history.pushState({ tab }, '', '#' + tab); } catch (e) { /* ignore */ } return; }
+    if (net.joining) leaveRoom();   // still asking the host: stop asking
     const t = (ev.state && ev.state.tab) || (location.hash || '#play').slice(1);
     if (['play', 'setup', 'study', 'settings'].includes(t)) setTab(t, true);
   });
@@ -459,7 +462,7 @@
   let onlineP = null;
   /** Load the online module once (two quick taps must not make two connections). */
   function loadOnline() {
-    if (!onlineP) onlineP = import(new URL('js/online.js?v=b68202f2', location.href).href).then(mod => {
+    if (!onlineP) onlineP = import(new URL('js/online.js?v=e980ca45', location.href).href).then(mod => {
       net.mod = mod;
       net.room = mod.createOnline({ game: StrOnlineGame.game, gameId: 'stratego', botDelayMs: Math.round(700 * (BOT_SPEED[store.settings.botSpeed] || 1)) });
       net.room.on('change', snap => {
@@ -487,7 +490,7 @@
   }
   // "Find players" beside Create room; it stays there across re-renders by itself. Only the module loads here
   // (no connection until the list opens or a room is made).
-  import(new URL('js/online.js?v=b68202f2', location.href).href).then(mod => mod.findPlayers({
+  import(new URL('js/online.js?v=e980ca45', location.href).href).then(mod => mod.findPlayers({
     online: () => loadOnline().then(() => net.room), code: '#on-code', join: '[data-a="join"]', create: '[data-a="create"]',
   })).catch(() => {});
   /** An online game between two people: signed-in friends keep a head-to-head record and a rating (Profile.match,
@@ -514,7 +517,7 @@
     if (tab === 'play' && snapNow() === net.snap) render();
   }
   function onlineCall(p, okMsg) {
-    return p.then(r => { if (!r || !r.ok) toast((r && r.message) || 'Something went wrong.'); else if (okMsg) toast(okMsg); return r; });
+    return p.then(r => { if (r && r.left) return r; /* went away before the answer: nothing to say */ if (!r || !r.ok) toast((r && r.message) || 'Something went wrong.'); else if (okMsg) toast(okMsg); return r; });
   }
   /** At most 20 characters, never cutting an emoji in half. */
   const cut20 = str => { let out = ''; for (const ch of str) { if (out.length + ch.length > 20) break; out += ch; } return out; };
@@ -543,14 +546,18 @@
     return roomJob(async () => {
       store.settings.name = name; save();
       await loadOnline();
-      const r = await onlineCall(net.room.joinRoom(code, name));
+      net.joining = true; net.asks = (net.asks || 0) + 1;
+      let r;
+      try { r = await onlineCall(net.room.joinRoom(code, name)); } finally { net.joining = false; }
       if (r && r.ok) { store.inRoom = true; save(); }
     });
   }
   async function leaveRoom() {
     net.leaving = true;
     if (PF()) PF().match.close();
+    const asks = net.asks;
     try { if (net.room) await net.room.leave(); } finally { net.leaving = false; }
+    if (net.asks !== asks) return;   // asked to join again meanwhile: that room's table is not ours to clear
     store.inRoom = false; save();
     net.snap = null;
     resetBoard();
@@ -1753,6 +1760,6 @@
   try { history.replaceState({ tab }, '', '#' + tab); } catch (e) { /* ignore */ }
   render();
   scheduleComputer();
-  if (store.inRoom) loadOnline().then(() => net.room.resume()).then(ok => { if (!ok) { store.inRoom = false; save(); } render(); }).catch(() => { store.inRoom = false; save(); });
+  if (store.inRoom) loadOnline().then(() => net.room.resume()).then(ok => { if (!ok) store.inRoom = false; save(); render(); }).catch(() => { store.inRoom = false; save(); });
   window.__strat = { snap: snapNow, store: () => store, ui, act, legal: () => legalFor(snapNow()), undo, startDaily, startTutorial, get tour() { return tour; }, fight: h => { const s = snapNow(); showFight(document.querySelector('#v-play .bwrap') || boardEl, s.mySeat !== undefined ? s.mySeat : 0, h, s.pub, {}); } };
 })();
