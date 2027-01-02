@@ -462,7 +462,7 @@
   let onlineP = null;
   /** Load the online module once (two quick taps must not make two connections). */
   function loadOnline() {
-    if (!onlineP) onlineP = import(new URL('js/online.js?v=e980ca45', location.href).href).then(mod => {
+    if (!onlineP) onlineP = import(new URL('js/online.js?v=8cf0e991', location.href).href).then(mod => {
       net.mod = mod;
       net.room = mod.createOnline({ game: StrOnlineGame.game, gameId: 'stratego', botDelayMs: Math.round(700 * (BOT_SPEED[store.settings.botSpeed] || 1)) });
       net.room.on('change', snap => {
@@ -490,7 +490,7 @@
   }
   // "Find players" beside Create room; it stays there across re-renders by itself. Only the module loads here
   // (no connection until the list opens or a room is made).
-  import(new URL('js/online.js?v=e980ca45', location.href).href).then(mod => mod.findPlayers({
+  import(new URL('js/online.js?v=8cf0e991', location.href).href).then(mod => mod.findPlayers({
     online: () => loadOnline().then(() => net.room), code: '#on-code', join: '[data-a="join"]', create: '[data-a="create"]',
   })).catch(() => {});
   /** An online game between two people: signed-in friends keep a head-to-head record and a rating (Profile.match,
